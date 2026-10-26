@@ -2,7 +2,8 @@
 <schemalist>
   <schema id="org.gnome.shell.extensions.dash-to-panel-plus" path="/org/gnome/shell/extensions/dash-to-panel-plus/">
     <key name="project-badges" type="b"><default>true</default><summary>Show window project badges</summary></key>
-    <key name="badge-length" type="i"><range min="2" max="12"/><default>4</default><summary>Visible badge character count</summary></key>
+    <!-- Retained for settings compatibility with older installations; no longer used. -->
+    <key name="badge-length" type="i"><range min="2" max="12"/><default>8</default><summary>Legacy character limit (ignored; labels fit icon width)</summary></key>
     <key name="window-rules" type="s"><default>'[]'</default><summary>Window title rules</summary></key>
     <key name="workspace-favorites" type="b"><default>true</default><summary>Separate favorites by workspace number</summary></key>
     <key name="workspace-order" type="b"><default>true</default><summary>Separate application order by workspace number</summary></key>

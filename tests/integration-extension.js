@@ -7,6 +7,7 @@ const PLUS = 'dash-to-panel-plus@ka.local';
 const results = [];
 let client = null;
 let secondClient = null;
+const labelClients = [];
 function init() {}
 function wait(ms) { return new Promise(resolve => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => { resolve(); return GLib.SOURCE_REMOVE; })); }
 function assert(condition, label) { if (!condition) throw new Error(label); results.push(label); }
@@ -58,10 +59,50 @@ async function run() {
         assert(app.get_id() === 'code.desktop', 'Alias resolved to canonical application');
         assert(app.get_windows().includes(window), 'Canonical application includes alias window');
         const taskbar = global.dashToPanel.panels[0].taskbar;
-        const icon = taskbar._getAppIcons().find(item => item.window === window);
+        let icon = taskbar._getAppIcons().find(item => item.window === window);
         assert(icon && icon.app.get_id() === 'code.desktop', 'Taskbar renders canonical alias icon');
         let badge = icon._dtpIconContainer.get_children().find(actor => actor.has_style_class_name && actor.has_style_class_name('dtpp-badge'));
-        assert(badge && badge.text === 'Alph' && badge.visible, 'VS Code project badge rendered');
+        assert(badge && badge.text === 'AlphaProject' && badge.visible, 'VS Code project badge rendered');
+        settings.set_boolean('project-badges', false);
+        await wait(200);
+        const iconWidthWithoutBadge = icon._dtpIconContainer.width;
+        settings.set_boolean('project-badges', true);
+        settings.set_int('badge-length', 2); // A saved legacy limit must not truncate text.
+        const measurements = [];
+        for (const [index, [label, ellipsized]] of [
+            ['iiiiiiiiii', false], ['WWWWWWWWWW', true],
+            ['中文项目名称测试', true], ['混合 text 项目📁👨‍👩‍👧‍👦', true], ['API', false],
+        ].entries()) {
+            settings.set_string('window-rules', JSON.stringify([{contains:'Alpha',label,color:'#73b87c',appId:'code.desktop'}]));
+            await wait(250);
+            assert(badge.text === label && badge.width <= icon.icon.icon.width && icon._dtpIconContainer.width === iconWidthWithoutBadge,
+                'Badge fits original icon width: ' + label);
+            assert(badge.clutter_text.get_layout().is_ellipsized() === ellipsized,
+                'Ellipsis follows rendered width: ' + label);
+            measurements.push({label, badgeWidth:badge.width, iconWidth:icon.icon.icon.width, containerWidth:icon._dtpIconContainer.width, ellipsized});
+            const [x, y] = icon._dtpIconContainer.get_transformed_position();
+            const [width, height] = icon._dtpIconContainer.get_transformed_size();
+            const stream = Gio.File.new_for_path(GLib.getenv('DTPP_TEST_OUTPUT') + '/badge-fit-' + index + '.png').replace(null, false, Gio.FileCreateFlags.NONE, null);
+            await new Shell.Screenshot().screenshot_area(Math.floor(x)-8, Math.floor(y)-8, Math.ceil(width)+16, Math.ceil(height)+16, stream);
+            stream.close(null);
+        }
+        GLib.file_set_contents(GLib.getenv('DTPP_TEST_OUTPUT') + '/badge-widths.json', JSON.stringify(measurements,null,2));
+        assert(badge.width < icon.icon.icon.width, 'Short label background stays tight to the text');
+        settings.reset('badge-length');
+        const originalSizes = base.settings.get_string('panel-sizes');
+        const originalIconSize = icon.icon.iconSize;
+        settings.set_string('window-rules', '[{"contains":"Alpha","label":"中文项目名称测试","color":"#abcdef","appId":"code.desktop"}]');
+        base.imports.panelSettings.setPanelSize(base.settings, taskbar.dtpPanel.monitor.index, 32);
+        await wait(700);
+        icon = taskbar._getAppIcons().find(item => item.window === window);
+        badge = icon._dtpIconContainer.get_children().find(actor => actor.has_style_class_name && actor.has_style_class_name('dtpp-badge'));
+        assert(icon.icon.iconSize < originalIconSize && badge.width <= icon.icon.icon.width && badge.clutter_text.get_layout().is_ellipsized(),
+            'Badge width follows a smaller panel icon');
+        base.settings.set_string('panel-sizes', originalSizes);
+        await wait(700);
+        icon = taskbar._getAppIcons().find(item => item.window === window);
+        badge = icon._dtpIconContainer.get_children().find(actor => actor.has_style_class_name && actor.has_style_class_name('dtpp-badge'));
+        assert(icon.icon.iconSize === originalIconSize && badge.width <= icon.icon.icon.width, 'Badge width follows restored panel size');
         settings.set_string('window-rules', '[{"contains":"Alpha","label":"后端","color":"#abcdef","appId":"code.desktop"}]');
         await wait(250);
         assert(badge.text === '后端', 'Window rule updates existing badge');
@@ -102,6 +143,31 @@ async function run() {
         settings.set_string('workspace-profiles', '{"0":{"favorites":["code.desktop"]},"1":{"favorites":[],"order":["code.desktop","terminator.desktop"]}}');
         await wait(400);
         assert(jsonEqual(orderedIds(), ['code.desktop','terminator.desktop']), 'Changing saved running order updates real icons');
+        // Real title notifications simulate switching the active page/tab.
+        const labelCases = [
+            ['dtpp-browser', 'dtpp-test-browser.desktop', 'First browser tab — Google Chrome', 'First browser tab', 'Second browser tab — Google Chrome', 'Second browser tab'],
+            ['dtpp-terminal', 'dtpp-test-terminal.desktop', '部署日志窗口 — Terminator', '部署日志窗口', 'user@host: ~/work/backend-service', 'backend-service'],
+            ['dtpp-cwc', 'me.painterner.codex-workspace-chat.desktop', '/work/contest-auto — Codex Workspace Chat', 'contest-auto', 'bridge-project — Codex Workspace Chat', 'bridge-project'],
+        ];
+        settings.set_string('alias-rules', JSON.stringify(JSON.parse(settings.get_string('alias-rules')).concat(
+            labelCases.map(([alias, desktopId]) => ({alias, desktopId})) )));
+        for (const [identity, desktopId, firstTitle, firstLabel, secondTitle, secondLabel] of labelCases) {
+            const titleFile = GLib.getenv('DTPP_TEST_OUTPUT') + '/' + identity + '-title.txt';
+            GLib.file_set_contents(titleFile, firstTitle);
+            labelClients.push(Gio.Subprocess.new(['/usr/bin/gjs', root + '/tests/window-client.js', identity, firstTitle, titleFile], Gio.SubprocessFlags.NONE));
+            let labelWindow, labelIcon;
+            for (let i = 0; i < 25 && !labelIcon; i++) {
+                await wait(200);
+                labelWindow = global.get_window_actors().map(actor => actor.meta_window).find(w => w.get_wm_class() === identity);
+                if (labelWindow) labelIcon = taskbar._getAppIcons().find(item => item.window === labelWindow);
+            }
+            assert(labelIcon && labelIcon.app.get_id() === desktopId, identity + ' window identified');
+            const marker = labelIcon._dtpIconContainer.get_children().find(actor => actor.has_style_class_name && actor.has_style_class_name('dtpp-badge'));
+            assert(marker && marker.visible && marker.text === firstLabel, identity + ' automatic label rendered');
+            GLib.file_set_contents(titleFile, secondTitle);
+            for (let i = 0; i < 25 && marker.text !== secondLabel; i++) await wait(100);
+            assert(marker.text === secondLabel, identity + ' label follows active title changes');
+        }
         // Direct lifecycle calls avoid the manager rebasing this test extension itself.
         plus.stateObj.disable();
         await wait(300);
@@ -116,5 +182,6 @@ async function run() {
     } catch (e) { error = e.message + '\n' + e.stack; logError(e, 'DTPP integration'); }
     if (client) client.force_exit();
     if (secondClient) secondClient.force_exit();
+    for (const process of labelClients) process.force_exit();
     GLib.file_set_contents(GLib.getenv('DTPP_TEST_OUTPUT') + '/result.json', JSON.stringify({success, results, error}, null, 2));
 }

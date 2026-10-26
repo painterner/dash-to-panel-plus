@@ -2,7 +2,7 @@
  * Additive integration for Dash to Panel v56 / GNOME 42.
  * All hooks, actors and signals are removed on disable. No upstream files modified.
  */
-const {Gio, GLib, St, Clutter, Shell} = imports.gi;
+const {Gio, GLib, St, Clutter, Shell, Pango} = imports.gi;
 const Main = imports.ui.main;
 const AppFavorites = imports.ui.appFavorites;
 const PopupMenu = imports.ui.popupMenu;
@@ -234,24 +234,35 @@ var Controller = class {
 
     decorate(icon) {
         if (this.icons.has(icon) || !icon.window || !icon._dtpIconContainer) return;
-        const badge = new St.Label({style_class: 'dtpp-badge', reactive: false,
-            x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.END});
+        // GNOME 42's BinLayout uses actor alignment only on expanding axes.
+        const badge = new St.Label({style_class: 'dtpp-badge', reactive: false, clip_to_allocation: true,
+            x_expand: true, y_expand: true,
+            x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.END});
+        badge.clutter_text.set({ellipsize: Pango.EllipsizeMode.END, single_line_mode: true});
         icon._dtpIconContainer.add_child(badge);
         const entry = {badge, signals: [], menu: null};
         this.icons.set(icon, entry);
         entry.signals.push([icon.window, icon.window.connect('notify::title', () => this.updateBadge(icon))]);
+        // BaseIcon replaces its texture when its size changes. Use its logical
+        // size, not this container's width, so the badge cannot widen the icon.
+        entry.signals.push([icon.icon._iconBin, icon.icon._iconBin.connect('notify::child', () => this.updateBadge(icon))]);
         entry.signals.push([icon, icon.connect('destroy', () => this.releaseIcon(icon))]);
         this.updateBadge(icon);
+    }
+    badgeForIcon(icon) {
+        const info = icon.app.get_app_info();
+        return Model.badgeFor(icon.window.get_title() || '', icon.app.get_id(),
+            this.windowRules, this.manual.get(icon.window), info ? info.get_categories() || '' : '');
     }
     updateBadge(icon) {
         const entry = this.icons.get(icon);
         if (!entry) return;
-        const data = Model.badgeFor(icon.window.get_title() || '', icon.app.get_id(), this.windowRules, this.manual.get(icon.window));
+        const data = this.badgeForIcon(icon);
         const visible = this.settings.get_boolean('project-badges') && !!data;
         entry.badge.visible = visible;
         if (visible) {
-            entry.badge.text = Array.from(data.label).slice(0, this.settings.get_int('badge-length')).join('');
-            entry.badge.set_style('background-color: ' + data.color + ';');
+            entry.badge.text = data.label;
+            entry.badge.set_style('background-color: ' + data.color + '; max-width: ' + icon.icon.iconSize + 'px;');
         }
         if (icon._dashItemContainer) {
             const title = icon.window.get_title() || icon.app.get_name();
@@ -321,7 +332,7 @@ var Controller = class {
         const submenu = new PopupMenu.PopupSubMenuMenuItem('窗口标签与颜色');
         const row = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false});
         const text = new St.Entry({style_class: 'dtpp-entry', hint_text: '输入窗口标签', can_focus: true});
-        const automatic = Model.badgeFor(icon.window.get_title() || '', icon.app.get_id(), this.windowRules, this.manual.get(icon.window));
+        const automatic = this.badgeForIcon(icon);
         text.set_text(automatic ? automatic.label : '');
         row.add_child(text);
         submenu.menu.addMenuItem(row);
@@ -345,7 +356,7 @@ var Controller = class {
     runScript(script, icon) {
         if (this.jobs.size >= 8) { Main.notify('Dash to Panel Plus', '正在运行的脚本较多，请稍后再试。'); return; }
         const window = icon.window;
-        const badge = window && Model.badgeFor(window.get_title() || '', icon.app.get_id(), this.windowRules, this.manual.get(window));
+        const badge = window && this.badgeForIcon(icon);
         const workspace = (window && window.get_workspace()) || global.workspace_manager.get_active_workspace();
         const context = {title: window ? window.get_title() || '' : '', appId: icon.app.get_id(),
             workspace: String(workspace.index() + 1),

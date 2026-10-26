@@ -18,6 +18,14 @@ with tempfile.TemporaryDirectory(prefix='dtpp-gnome-test-', ignore_cleanup_error
     tmp = Path(folder)
     extensions = tmp / 'data/gnome-shell/extensions'
     extensions.mkdir(parents=True)
+    applications = tmp / 'data/applications'
+    applications.mkdir()
+    for app_id, category in [
+        ('dtpp-test-browser.desktop', 'WebBrowser'),
+        ('dtpp-test-terminal.desktop', 'TerminalEmulator'),
+        ('me.painterner.codex-workspace-chat.desktop', 'Development'),
+    ]:
+        (applications / app_id).write_text(f'[Desktop Entry]\nType=Application\nName={app_id}\nExec=/usr/bin/true\nIcon=utilities-terminal\nCategories={category};\n')
     shutil.copytree(Path.home() / '.local/share/gnome-shell/extensions/dash-to-panel@jderose9.github.com', extensions / 'dash-to-panel@jderose9.github.com')
     shutil.copytree(root / 'extension', extensions / 'dash-to-panel-plus@ka.local')
     test_extension = extensions / 'dtpp-test@local'

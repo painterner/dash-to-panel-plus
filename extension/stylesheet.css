@@ -2,8 +2,10 @@
     font-size: 9px;
     font-weight: bold;
     color: #171717;
-    border-radius: 3px;
-    padding: 1px 3px;
-    margin: 0 0 1px 0;
+    border-radius: 1px;
+    padding: 0;
+    min-width: 0;
+    /* Clear the 3px running indicator without adding padding to the label. */
+    margin: 0 0 4px 0;
 }
 .dtpp-entry { min-width: 150px; }

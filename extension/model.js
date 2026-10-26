@@ -86,17 +86,48 @@ function projectLabel(title, appId) {
     return cleanText(parts[parts.length - 1], 60).replace(/^[●•]\s*/, '');
 }
 
+function pathLabel(value) {
+    const text = cleanText(value, 1000);
+    const trimmed = text.replace(/[\\/]+$/, '');
+    return cleanText((trimmed.split(/[\\/]/).pop() || text).replace(/\.code-workspace$/i, ''), 60);
+}
+
+function windowLabel(title, appId, categories = '') {
+    const text = cleanText(title, 1000);
+    if (!text) return '';
+    if (/(^|[.\-])(codex-workspace-chat|cwc)([.\-]|$)/i.test(appId)) {
+        const workspace = text
+            .replace(/\s+[-—–]\s+(?:Codex Workspace Chat|CWC)$/i, '')
+            .replace(/^(?:Codex Workspace Chat|CWC)\s+[-—–]\s+/i, '');
+        return /^(?:Codex Workspace Chat|CWC)$/i.test(workspace) ? '' : pathLabel(workspace);
+    }
+    const project = projectLabel(text, appId);
+    if (project) return project;
+    const kinds = categories.split(';');
+    if (kinds.includes('WebBrowser')) {
+        // Keep the page's own separators; remove only a known browser suffix.
+        return cleanText(text.replace(/\s+[-—–]\s+(?:Google Chrome|Chromium|Mozilla Firefox|Firefox|Microsoft Edge|Brave|Opera|Vivaldi|Tor Browser)(?:\s+\([^)]*\))?$/i, ''), 60);
+    }
+    if (kinds.includes('TerminalEmulator')) {
+        const label = text.replace(/\s+[-—–]\s+(?:GNOME Terminal|Terminal|Terminator|Konsole|Xfce Terminal|Warp|termm)$/i, '');
+        // Shell-generated titles often include user@host before the working path.
+        const path = label.replace(/^[^\s@:]+@[^\s:]+:\s*/, '');
+        return /^(?:\/|~(?:\/|$)|[A-Za-z]:[\\/])/.test(path) ? pathLabel(path) : cleanText(label, 60);
+    }
+    return '';
+}
+
 function colorFor(label) {
     let hash = 0;
     for (const c of label) hash = ((hash * 31) + c.codePointAt(0)) >>> 0;
     return PALETTE[hash % PALETTE.length];
 }
 
-function badgeFor(title, appId, rules, manual) {
+function badgeFor(title, appId, rules, manual, categories = '') {
     if (manual && manual.label) return {label: cleanText(manual.label, 60), color: manual.color || colorFor(manual.label)};
     const match = rules.find(rule => (!rule.appId || rule.appId === appId) && title.toLowerCase().includes(rule.contains.toLowerCase()));
     if (match) return {label: match.label, color: match.color};
-    const label = projectLabel(title, appId);
+    const label = windowLabel(title, appId, categories);
     return label ? {label, color: colorFor(label)} : null;
 }
 

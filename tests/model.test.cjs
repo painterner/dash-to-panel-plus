@@ -34,6 +34,38 @@ test('manual badges take precedence over title rules and automatic detection', (
     assert.equal(m.colorFor('website'), m.colorFor('website'));
     assert.throws(() => m.validateWindowRules([{contains:'x',label:'x',color:'red; display:none'}]));
 });
+test('CWC labels identify workspace names and paths without showing the shared app title', () => {
+    const app = 'me.painterner.codex-workspace-chat.desktop';
+    assert.equal(m.windowLabel('contest-auto — Codex Workspace Chat', app), 'contest-auto');
+    assert.equal(m.windowLabel('/home/user/projects/my project/ — Codex Workspace Chat', app), 'my project');
+    assert.equal(m.windowLabel('Codex Workspace Chat — /home/user/projects/team.code-workspace', app), 'team');
+    assert.equal(m.windowLabel('C:\\work\\frontend — CWC', 'cwc.desktop'), 'frontend');
+    assert.equal(m.badgeFor('Codex Workspace Chat', app, [], null), null);
+});
+test('browser labels follow page titles and preserve the page own separators', () => {
+    const label = title => m.windowLabel(title, 'custom-browser.desktop', 'Network;WebBrowser;');
+    assert.equal(label('GitHub - Issues — Google Chrome'), 'GitHub - Issues');
+    assert.equal(label('文档与帮助 — Mozilla Firefox (Private Browsing)'), '文档与帮助');
+    assert.equal(label('第一标签 - Chromium'), '第一标签');
+    assert.equal(label('第二标签 - Chromium'), '第二标签');
+    assert.equal(label('An article about Firefox'), 'An article about Firefox');
+    assert.equal(label(''), '');
+    assert.equal(m.windowLabel('My document', 'other.desktop', 'Office;'), '');
+    const rules = m.validateWindowRules([{contains:'GitHub', label:'代码', color:'#abcdef'}]);
+    assert.equal(m.badgeFor('GitHub - Google Chrome', 'custom-browser.desktop', rules, null, 'WebBrowser;').label, '代码');
+    assert.equal(m.badgeFor('GitHub - Google Chrome', 'custom-browser.desktop', rules, {label:'手动'}, 'WebBrowser;').label, '手动');
+});
+test('terminal labels keep named tabs and shorten shell working-directory titles', () => {
+    const label = title => m.windowLabel(title, 'custom-terminal.desktop', 'System;TerminalEmulator;');
+    assert.equal(label('部署日志 — Terminator'), '部署日志');
+    assert.equal(label('npm - backend'), 'npm - backend');
+    assert.equal(label('user@host: ~/projects/frontend'), 'frontend');
+    assert.equal(label('/srv/projects/my app/ — Terminal'), 'my app');
+    assert.equal(label('C:\\work\\backend — termm'), 'backend');
+    assert.equal(label('/'), '/');
+    assert.equal(label('~'), '~');
+    assert.equal(label('ssh production'), 'ssh production');
+});
 test('application aliases require exact identities and valid destinations', () => {
     const rules = m.validateAliases([{alias:'x-terminal-emulator',desktopId:'terminator.desktop'}]);
     assert.equal(m.aliasTarget(rules, ['X-terminal-emulator', null]), 'terminator.desktop');

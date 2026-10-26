@@ -128,13 +128,8 @@ function addPages(window, settings) {
     window.set_title('Dash to Panel 增强功能');
     const signalIds = [];
     const windowsPage = page(window, '窗口标记', 'preferences-desktop-display-symbolic');
-    const appearance = group(windowsPage, '项目标签与颜色', '从 VS Code 窗口标题识别项目，显示简短彩色角标；悬停查看完整名称。单个窗口也可通过右键菜单标记。');
-    switchRow(appearance, settings, 'project-badges', '显示窗口角标');
-    const lengthRow = new Adw.ActionRow({title: '角标显示字数'});
-    const length = Gtk.SpinButton.new_with_range(2, 12, 1);
-    length.valign = Gtk.Align.CENTER;
-    settings.bind('badge-length', length, 'value', Gio.SettingsBindFlags.DEFAULT);
-    lengthRow.add_suffix(length); appearance.add(lengthRow);
+    const appearance = group(windowsPage, '窗口标签与颜色', '显示 VS Code、CWC 的项目名，以及浏览器、终端当前活动标签页的窗口标题。标签按图标宽度自动显示，超长时以省略号收尾；悬停查看完整名称。');
+    switchRow(appearance, settings, 'project-badges', '显示窗口标签');
     const rules = group(windowsPage, '自动标记规则', '标题包含指定文字时使用这里的标签与颜色。规则按列表顺序匹配；适用于 Chrome、终端等应用。');
     signalIds.push(ruleEditor(rules, settings, 'window-rules', [
         {name: 'appId', label: '应用', kind: 'app', optional: true},
