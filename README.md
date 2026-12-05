@@ -43,6 +43,7 @@ gnome-extensions prefs dash-to-panel-plus@ka.local
 工作区配置绑定**编号**，动态工作区删除后其配置仍保留在原编号；适合固定使用 1、2、3 等编号的习惯。
 未单独配置的工作区跟随系统收藏。点击「复制系统收藏」会创建一个独立副本；恢复默认则重新继承系统收藏。
 任务栏需要保持“不合并窗口”，才能给每个窗口显示独立角标；现有 Dock 布局、窗口分组和隔离开关仍由基础插件管理。
+工作区隔离控制任务栏显示哪些窗口，不接管 Chrome 三点菜单或 Ctrl+N / Ctrl+T；本扩展也不强制浏览器的新窗口或标签页落到当前工作区。新标签页属于浏览器窗口，由 Chrome 决定目标窗口。
 手动修改的单窗口标签会随该窗口关闭而消失；要长期记住项目标记，请使用标题规则。
 
 浏览器和终端按桌面应用的 `WebBrowser` / `TerminalEmulator` 分类识别；切换标签页时跟随窗口标题更新。终端内部的自定义标签名需由终端同步到窗口标题，才能被任务栏读取。CWC 的窗口标题需包含工作区名称，例如 `my-project — Codex Workspace Chat`；旧版固定标题无法区分项目。
@@ -51,6 +52,29 @@ gnome-extensions prefs dash-to-panel-plus@ka.local
 替换后的内容始终保持为一个参数，不进行 Shell 拼接。脚本也可读取 `DTPP_TITLE`、`DTPP_APPID`、`DTPP_WORKSPACE`、`DTPP_WINDOWID`、`DTPP_LABEL` 环境变量。脚本异步运行，输出不进入桌面主循环，失败会显示通知。运行脚本只由用户点击触发。
 
 ## 开发与验证
+
+Chrome 新建操作无响应时，可在当前桌面用户的终端运行只读诊断。输出包含扩展状态、工作区隔离设置、启动动作、进程、资源和相关错误计数：
+
+```bash
+/usr/bin/python3 scripts/diagnose-chrome.py --since '30 minutes ago'
+```
+
+Chrome 的任务栏「New Window」如果显示 Profile 选择页，选定后可能只激活原有窗口。可安装用户级启动项修正：
+
+```bash
+/usr/bin/python3 scripts/install-chrome-window-fix.py
+```
+
+此修正为 New Window 提供一个个人资料选择框，随后用 `--profile-directory` 和 `--new-window` 启动，并传递启动时的工作区信息。它只替换 `~/.local/share/applications/google-chrome.desktop` 中的 `new-window` 动作，不更改普通 Chrome 入口、无痕窗口动作、浏览器设置或系统文件。关闭再打开任务栏右键菜单即可使用。原启动项备份位于 `~/.local/state/dash-to-panel-plus/chrome-window-fix/`。
+
+```bash
+# 恢复安装前的启动项
+/usr/bin/python3 scripts/install-chrome-window-fix.py --restore
+# 验证启动项和参数
+/usr/bin/python3 tests/chrome-window-fix.py
+# 在已启动的独立测试浏览器中验证窗口、工作区和选择框
+/usr/bin/python3 tests/chrome-window-fix.py --workspace-state "$XDG_RUNTIME_DIR/browser-automate-workspace/launch.json"
+```
 
 ```bash
 node tests/model.test.cjs
